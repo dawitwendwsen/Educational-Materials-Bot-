@@ -1,24 +1,16 @@
-# dawitwendwsebot
-Dawit Wendwse Telegram Bot ጻፍ።
 
-name: Dawit Wendwse Telegram Bot
+name: Dawit Telegram Bot
 
 on:
   workflow_dispatch:
   push:
     branches:
       - main
-  schedule:
-    - cron: "0 */5 * * *"
-
-concurrency:
-  group: dawit-telegram-bot
-  cancel-in-progress: true
 
 jobs:
   run-bot:
     runs-on: ubuntu-latest
-    timeout-minutes: 360
+    timeout-minutes: 350
 
     steps:
       - name: Checkout repository
@@ -34,9 +26,8 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Start Telegram Bot
+      - name: Run Telegram bot
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-          OWNER_CHAT_ID: ${{ secrets.OWNER_CHAT_ID }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: python bot.py
