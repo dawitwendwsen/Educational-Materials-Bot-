@@ -1,32 +1,67 @@
 
-name: Run Telegram Bot
+import logging
+import os
+from google import genai
+from telegram import Update
+from telegram.constants import ChatAction
+from telegram.ext import (
+    ApplicationBuilder,
+    CommandHandler,
+    ContextTypes,
+    MessageHandler,
+    filters,
+)
 
-on:
-  workflow_dispatch:
-  push:
-    branches:
-      - main
+logging.basicConfig(
+    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
+    level=logging.INFO,
+)
 
-jobs:
-  run:
-    runs-on: ubuntu-latest
+BOT_TOKEN = os.environ.get("BOT_TOKEN")
+GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY")
 
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+if not BOT_TOKEN:
+    raise RuntimeError("BOT_TOKEN environment variable is missing.")
+if not GEMINI_API_KEY:
+    raise RuntimeError("GEMINI_API_KEY environment variable is missing.")
 
-      - name: Setup Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
+gemini_client = genai.Client(api_key=GEMINI_API_KEY)
 
-      - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt
 
-      - name: Run Telegram bot
-        run: python bot.py
-        env:
-          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if update.message:
+        await update.message.reply_text("ሰላም! ጥያቄዎን ይላኩልኝ፣ በ Gemini አማካኝነት እመልሳለሁ።")
+
+
+async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.message or not update.message.text:
+        return
+
+    chat_id = update.effective_chat.id
+    user_text = update.message.text
+
+    await context.bot.send_chat_action(chat_id=chat_id, action=ChatAction.TYPING)
+
+    try:
+        response = await gemini_client.aio.models.generate_content(
+            model="gemini-2.5-flash",
+            contents=user_text,
+        )
+        reply_text = response.text or "ምንም መልስ ማግኘት አልተቻለም።"
+    except Exception as e:
+        logging.error("Gemini error: %s", e)
+        reply_text = "መልስ በማዘጋጀት ላይ ችግር ተፈጥሯል። እባክዎ ትንሽ ቆይተው እንደገና ይሞክሩ።"
+
+    await update.message.reply_text(reply_text)
+
+
+def main() -> None:
+    app = ApplicationBuilder().token(BOT_TOKEN).build()
+    app.add_handler(CommandHandler("start", start))
+    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_message))
+    logging.info("Bot is starting...")
+    app.run_polling()
+
+
+if __name__ == "__main__":
+    main()
