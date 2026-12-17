@@ -1,111 +1,111 @@
 
 import os
 import logging
-
-from google import genai
-from telegram import Update, ChatAction
+from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import (
-    Application,
-    CommandHandler,
-    MessageHandler,
-    ContextTypes,
-    filters,
+    Application, CommandHandler, MessageHandler,
+    CallbackQueryHandler, ContextTypes, filters
 )
 
-# ---------------- CONFIGURATION ----------------
+logging.basicConfig(level=logging.INFO)
 
-logging.basicConfig(
-    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
-    level=logging.INFO
+TOKEN = os.getenv("TELEGRAM_TOKEN")
+OWNER_ID = int(os.getenv("OWNER_CHAT_ID", "0"))
+
+PAYMENTS = (
+    "💳 **የክፍያ መረጃ**\n\n"
+    "Telebirr: 0912202337\n"
+    "CBE: 1000025033713\n"
+    "Awash Bank: 01320700443800\n\n"
+    "Account Name: Dawit Wendwsen\n\n"
+    "ከከፈሉ በኋላ ደረሰኙን በፎቶ ይላኩ።"
 )
 
-logger = logging.getLogger(__name__)
-
-BOT_TOKEN = os.environ.get("BOT_TOKEN")
-GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY")
-
-MODEL = "gemini-2.5-flash"
-
-if not BOT_TOKEN:
-    raise RuntimeError("BOT_TOKEN is missing")
-
-if not GEMINI_API_KEY:
-    raise RuntimeError("GEMINI_API_KEY is missing")
-
-client = genai.Client(api_key=GEMINI_API_KEY)
-
-
-# ---------------- START COMMAND ----------------
+def menu():
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("📚 Exit Exam", callback_data="exit")],
+        [InlineKeyboardButton("📝 COC Exams", callback_data="coc")],
+        [InlineKeyboardButton("📖 Books & Materials", callback_data="books")],
+        [InlineKeyboardButton("🎓 Other Education Levels", callback_data="levels")],
+        [InlineKeyboardButton("💳 Payment Information", callback_data="payment")],
+        [InlineKeyboardButton("☎️ Contact Admin", callback_data="contact")]
+    ])
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(
-        "ሰላም! እንኳን ወደ Dawit Wendwsenbot በደህና መጡ።\n\n"
-        "እኔ AI Assistant ነኝ።\n"
-        "በአማርኛ፣ Afaan Oromo ወይም English ልነጋገርዎት እችላለሁ።"
+        "🎓 Welcome to Educational Materials Bot!\n\n"
+        "የትምህርት ግብዓቶችን ለማግኘት ከታች ይምረጡ።",
+        reply_markup=menu()
     )
 
-
-# ---------------- AI CHAT ----------------
-
-async def ai_chat(update: Update, context: ContextTypes.DEFAULT_TYPE):
-
-    if not update.message or not update.message.text:
-        return
-
-    user_text = update.message.text
-
-    await context.bot.send_chat_action(
-        chat_id=update.effective_chat.id,
-        action=ChatAction.TYPING
+async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await update.message.reply_text(
+        "/start - Main Menu\n"
+        "/help - Help\n"
+        "/myid - Your Telegram ID"
     )
 
-    try:
-        prompt = (
-            "You are Dawit Wendwsenbot, a helpful AI assistant. "
-            "Answer in Amharic, Afaan Oromo, or English "
-            "according to the user's language. "
-            "Be accurate, clear and polite.\n\n"
-            f"User: {user_text}"
-        )
+async def myid(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await update.message.reply_text(
+        f"Your Telegram ID: {update.effective_user.id}"
+    )
 
-        response = await client.aio.models.generate_content(
-            model=MODEL,
-            contents=prompt
-        )
+async def buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    await query.answer()
 
-        answer = response.text or "ይቅርታ፣ መልስ ማግኘት አልቻልኩም።"
+    sections = {
+        "exit": "📚 University Exit Exam\n\n"
+                "የሚፈልጉትን የፈተና ማቴሪያል ለማግኘት Admin ያነጋግሩ።",
+        "coc": "📝 COC Model Exams\n\n"
+               "የCOC ሞዴል ፈተናዎችን ለማግኘት Admin ያነጋግሩ።",
+        "books": "📖 Books & Materials\n\n"
+                 "መጽሐፍትና PDF ማቴሪያሎችን ለማግኘት Admin ያነጋግሩ።",
+        "levels": "🎓 Education Levels\n\n"
+                  "የተለያዩ የትምህርት ደረጃ ማቴሪያሎች ይገኛሉ።",
+        "payment": PAYMENTS,
+        "contact": "☎️ Admin: @DawitWendwsen"
+    }
 
-        for i in range(0, len(answer), 4000):
-            await update.message.reply_text(answer[i:i + 4000])
+    await query.edit_message_text(
+        sections.get(query.data, "Please choose from the menu."),
+        reply_markup=menu()
+    )
 
-    except Exception:
-        logger.exception("Gemini AI request failed")
+async def receipt(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if update.message.photo:
+        if OWNER_ID:
+            await context.bot.send_message(
+                OWNER_ID,
+                f"💳 New payment receipt\n"
+                f"User: {update.effective_user.full_name}\n"
+                f"User ID: {update.effective_user.id}"
+            )
+            await context.bot.forward_message(
+                OWNER_ID,
+                update.effective_chat.id,
+                update.message.message_id
+            )
         await update.message.reply_text(
-            "ይቅርታ። AI አገልግሎቱ ላይ ችግር ተፈጥሯል። "
-            "እባክዎ ቆይተው እንደገና ይሞክሩ።"
+            "ደረሰኝዎ ተቀብለናል። ከAdmin ማረጋገጫ በኋላ እናሳውቅዎታለን።"
         )
 
-
-# ---------------- MAIN ----------------
+async def admin_reply(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if update.effective_user.id != OWNER_ID:
+        return
+    await update.message.reply_text("Admin command received.")
 
 def main():
-
-    application = (
-        Application.builder()
-        .token(BOT_TOKEN)
-        .build()
-    )
-
-    application.add_handler(CommandHandler("start", start))
-
-    application.add_handler(
-        MessageHandler(filters.TEXT & ~filters.COMMAND, ai_chat)
-    )
-
-    logger.info("Dawit Wendwsenbot is starting...")
-
-    application.run_polling()
-
+    if not TOKEN:
+        raise RuntimeError("TELEGRAM_TOKEN is missing")
+    app = Application.builder().token(TOKEN).build()
+    app.add_handler(CommandHandler("start", start))
+    app.add_handler(CommandHandler("help", help_command))
+    app.add_handler(CommandHandler("myid", myid))
+    app.add_handler(CallbackQueryHandler(buttons))
+    app.add_handler(MessageHandler(filters.PHOTO, receipt))
+    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, admin_reply))
+    app.run_polling()
 
 if __name__ == "__main__":
     main()
