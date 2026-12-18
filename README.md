@@ -25,3 +25,6 @@ jobs:
         run: python bot.py
         env:
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+owner_id_raw = os.getenv("OWNER_CHAT_ID", "").strip()
+
+OWNER_ID = int(owner_id_raw) if owner_id_raw.isdigit() else 0
